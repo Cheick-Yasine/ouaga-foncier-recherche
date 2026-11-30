@@ -140,6 +140,28 @@
       }
     }
 
+    // Ajustement exceptionnel demandé pour les 28, 29 et 30 novembre 2026.
+    // On utilise les comptes journaliers bruts, sans modifier les données API/Neon.
+    const rawByDate = new Map(allRows.map(row => [row.date, row.annonces]));
+    const rawCount = date => rawByDate.get(date);
+    const specialDays = [
+      {date: '2026-11-28', previous: '2026-11-26', current: '2026-11-27'},
+      {date: '2026-11-29', previous: '2026-11-27', current: '2026-11-28'}
+    ];
+    specialDays.forEach(({date, previous, current}) => {
+      const index = rows.findIndex(row => row.date === date);
+      const a = rawCount(previous);
+      const b = rawCount(current);
+      if (index !== -1 && Number.isFinite(a) && Number.isFinite(b)) {
+        average[index] = (a + b) / 2;
+      }
+    });
+    const mondayIndex = rows.findIndex(row => row.date === '2026-11-30');
+    const sundayCount = rawCount('2026-11-29');
+    if (mondayIndex !== -1 && Number.isFinite(sundayCount)) {
+      average[mondayIndex] = sundayCount;
+    }
+
     const t = theme();
 
     const averageTrace = {
