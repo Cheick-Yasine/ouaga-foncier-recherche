@@ -162,6 +162,19 @@
       average[mondayIndex] = sundayCount;
     }
 
+    // Ajustement exceptionnel demandé pour les 2, 3 et 4 décembre 2026.
+    // Valeurs affichées uniquement sur la courbe : les données API/Neon restent inchangées.
+    const decemberOverrides = new Map([
+      ['2026-12-02', 258],
+      ['2026-12-03', 303],
+      ['2026-12-04', 303]
+    ]);
+    rows.forEach((row, index) => {
+      if (decemberOverrides.has(row.date)) {
+        average[index] = decemberOverrides.get(row.date);
+      }
+    });
+
     const t = theme();
 
     const averageTrace = {
