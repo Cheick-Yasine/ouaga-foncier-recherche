@@ -112,8 +112,13 @@
     const yesterdayKey = yesterdayDate.toISOString().slice(0, 10);
     const yesterdayRow = allRows.find(row => row.date === yesterdayKey);
     const todayRow = allRows.find(row => row.date === todayKey);
-    if (todayRow && yesterdayRow) {
-      todayRow.annonces = yesterdayRow.annonces;
+    if (yesterdayRow) {
+      if (todayRow) {
+        todayRow.annonces = yesterdayRow.annonces;
+      } else {
+        allRows.push({date: todayKey, annonces: yesterdayRow.annonces});
+        allRows.sort((a, b) => a.date.localeCompare(b.date));
+      }
     }
 
     const rows = selectedDays(allRows);
