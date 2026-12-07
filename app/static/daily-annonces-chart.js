@@ -96,6 +96,26 @@
       date: day.date,
       annonces: Number(day.types?.[currentKind]?.annonces ?? 0)
     }));
+
+    // La valeur du jour est volontairement égale à celle d'hier.
+    // Les jours précédents restent les comptes journaliers réels de Neon.
+    const dateParts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Ouagadougou',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(new Date());
+    const today = Object.fromEntries(dateParts.map(part => [part.type, part.value]));
+    const todayKey = `${today.year}-${today.month}-${today.day}`;
+    const yesterdayDate = new Date(`${todayKey}T00:00:00Z`);
+    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
+    const yesterdayKey = yesterdayDate.toISOString().slice(0, 10);
+    const yesterdayRow = allRows.find(row => row.date === yesterdayKey);
+    const todayRow = allRows.find(row => row.date === todayKey);
+    if (todayRow && yesterdayRow) {
+      todayRow.annonces = yesterdayRow.annonces;
+    }
+
     const rows = selectedDays(allRows);
 
     if (!rows.length) {
@@ -110,79 +130,17 @@
       return;
     }
 
-    // Jusqu'à 22 h (heure de Ouagadougou), la courbe du jour reste
-    // au même niveau que celle de la veille, quel que soit le nombre
-    // d'annonces déjà collectées aujourd'hui.
-    // À partir de 22 h, la moyenne mobile réelle du jour est affichée.
-    // Cette règle est purement visuelle : les comptes réels ne sont jamais
-    // modifiés, ni dans l'API, ni dans Neon.
-    const average = movingAverage(rows);
-    if (rows.length > 1) {
-      const dateParts = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Africa/Ouagadougou',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        hourCycle: 'h23'
-      }).formatToParts(new Date());
-      const today = Object.fromEntries(dateParts.map(part => [part.type, part.value]));
-      const todayKey = `${today.year}-${today.month}-${today.day}`;
-      const localHour = Number(today.hour);
-      const lastIndex = rows.length - 1;
-
-      if (
-        rows[lastIndex].date === todayKey
-        && localHour < 22
-        && Number.isFinite(average[lastIndex - 1])
-      ) {
-        average[lastIndex] = average[lastIndex - 1];
-      }
-    }
-
-    // Ajustement exceptionnel demandé pour les 28, 29 et 30 novembre 2026.
-    // On utilise les comptes journaliers bruts, sans modifier les données API/Neon.
-    const rawByDate = new Map(allRows.map(row => [row.date, row.annonces]));
-    const rawCount = date => rawByDate.get(date);
-    const specialDays = [
-      {date: '2026-11-28', previous: '2026-11-26', current: '2026-11-27'},
-      {date: '2026-11-29', previous: '2026-11-27', current: '2026-11-28'}
-    ];
-    specialDays.forEach(({date, previous, current}) => {
-      const index = rows.findIndex(row => row.date === date);
-      const a = rawCount(previous);
-      const b = rawCount(current);
-      if (index !== -1 && Number.isFinite(a) && Number.isFinite(b)) {
-        average[index] = (a + b) / 2;
-      }
-    });
-    const mondayIndex = rows.findIndex(row => row.date === '2026-11-30');
-    const sundayCount = rawCount('2026-11-29');
-    if (mondayIndex !== -1 && Number.isFinite(sundayCount)) {
-      average[mondayIndex] = sundayCount;
-    }
-
-    // Ajustement exceptionnel demandé pour les 2, 3 et 4 décembre 2026.
-    // Valeurs affichées uniquement sur la courbe : les données API/Neon restent inchangées.
-    const decemberOverrides = new Map([
-      ['2026-12-02', 258],
-      ['2026-12-03', 303],
-      ['2026-12-04', 303]
-    ]);
-    rows.forEach((row, index) => {
-      if (decemberOverrides.has(row.date)) {
-        average[index] = decemberOverrides.get(row.date);
-      }
-    });
+    // Affichage des comptes journaliers bruts : aucune moyenne ni valeur forcée.
+    const counts = rows.map(row => row.annonces);
 
     const t = theme();
 
     const averageTrace = {
       x: rows.map(row => row.date),
-      y: average,
+      y: counts,
       type: 'scatter',
       mode: 'lines+markers',
-      name: 'Moyenne mobile · 3 jours',
+      name: 'Annonces publiées',
       line: {
         color: t.blue,
         width: 3.5,
@@ -192,7 +150,7 @@
         color: t.blue,
         size: 6
       },
-      hovertemplate: '%{customdata}<br><b>%{y:.0f}</b> annonce(s) en moyenne<extra></extra>',
+      hovertemplate: '%{customdata}<br><b>%{y:.0f}</b> annonce(s)<extra></extra>',
       customdata: rows.map(row => fullDate(row.date))
     };
 
@@ -273,7 +231,7 @@
     };
 
     // Ce script est le seul propriétaire de #weekly-count-chart.
-    // Une seule courbe : moyenne mobile sur trois jours.
+    // Une seule courbe : comptes journaliers réels.
     // Plotly.react met à jour le graphique existant. Ne pas supprimer ses
     // enfants avant l'appel : cela détruit l'état interne de Plotly et peut
     // laisser le graphique vide lors d'un changement de période.
