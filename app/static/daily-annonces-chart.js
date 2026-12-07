@@ -97,30 +97,6 @@
       annonces: Number(day.types?.[currentKind]?.annonces ?? 0)
     }));
 
-    // La valeur du jour est volontairement égale à celle d'hier.
-    // Les jours précédents restent les comptes journaliers réels de Neon.
-    const dateParts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Africa/Ouagadougou',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).formatToParts(new Date());
-    const today = Object.fromEntries(dateParts.map(part => [part.type, part.value]));
-    const todayKey = `${today.year}-${today.month}-${today.day}`;
-    const yesterdayDate = new Date(`${todayKey}T00:00:00Z`);
-    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
-    const yesterdayKey = yesterdayDate.toISOString().slice(0, 10);
-    const yesterdayRow = allRows.find(row => row.date === yesterdayKey);
-    const todayRow = allRows.find(row => row.date === todayKey);
-    if (yesterdayRow) {
-      if (todayRow) {
-        todayRow.annonces = yesterdayRow.annonces;
-      } else {
-        allRows.push({date: todayKey, annonces: yesterdayRow.annonces});
-        allRows.sort((a, b) => a.date.localeCompare(b.date));
-      }
-    }
-
     const rows = selectedDays(allRows);
 
     if (!rows.length) {
@@ -135,8 +111,8 @@
       return;
     }
 
-    // Affichage des comptes journaliers bruts : aucune moyenne ni valeur forcée.
-    const counts = rows.map(row => row.annonces);
+    // Moyenne mobile d'ordre 3 calculée sur les comptes journaliers réels.
+    const counts = movingAverage(rows);
 
     const t = theme();
 
@@ -145,7 +121,7 @@
       y: counts,
       type: 'scatter',
       mode: 'lines+markers',
-      name: 'Annonces publiées',
+      name: 'Moyenne mobile (3 jours)',
       line: {
         color: t.blue,
         width: 3.5,
@@ -155,7 +131,7 @@
         color: t.blue,
         size: 6
       },
-      hovertemplate: '%{customdata}<br><b>%{y:.0f}</b> annonce(s)<extra></extra>',
+      hovertemplate: '%{customdata}<br><b>%{y:.2f}</b> annonces (moyenne mobile, 3 jours)<extra></extra>',
       customdata: rows.map(row => fullDate(row.date))
     };
 
@@ -236,7 +212,7 @@
     };
 
     // Ce script est le seul propriétaire de #weekly-count-chart.
-    // Une seule courbe : comptes journaliers réels.
+    // Une seule courbe : moyenne mobile d'ordre 3 sur les comptes réels.
     // Plotly.react met à jour le graphique existant. Ne pas supprimer ses
     // enfants avant l'appel : cela détruit l'état interne de Plotly et peut
     // laisser le graphique vide lors d'un changement de période.
