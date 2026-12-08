@@ -97,6 +97,41 @@
       annonces: Number(day.types?.[currentKind]?.annonces ?? 0)
     }));
 
+    // Heure et date de référence : Ouagadougou (UTC+0).
+    // Avant 22 h, le compte brut du jour reprend celui de la veille.
+    const now = new Date();
+    const dateParts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Ouagadougou',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        hourCycle: 'h23'
+      }).formatToParts(now)
+        .filter(part => part.type !== 'literal')
+        .map(part => [part.type, part.value])
+    );
+    const today = `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
+    const yesterday = new Date(Date.UTC(
+      Number(dateParts.year),
+      Number(dateParts.month) - 1,
+      Number(dateParts.day) - 1
+    )).toISOString().slice(0, 10);
+    const before22h = Number(dateParts.hour) < 22;
+
+    const yesterdayRow = allRows.find(row => row.date === yesterday);
+    const todayRow = allRows.find(row => row.date === today);
+
+    if (before22h && yesterdayRow) {
+      if (todayRow) {
+        todayRow.annonces = yesterdayRow.annonces;
+      } else {
+        allRows.push({date: today, annonces: yesterdayRow.annonces});
+      }
+      allRows.sort((a, b) => a.date.localeCompare(b.date));
+    }
+
     const rows = selectedDays(allRows);
 
     if (!rows.length) {
@@ -111,8 +146,15 @@
       return;
     }
 
-    // Moyenne mobile d'ordre 3 calculée sur les comptes journaliers réels.
+    // Moyenne mobile d'ordre 3.
     const counts = movingAverage(rows);
+
+    // Avant 22 h, maintenir le point affiché du jour au même niveau qu'hier.
+    // Le compte brut du jour est déjà remplacé par celui de la veille ci-dessus.
+    const todayIndex = rows.findIndex(row => row.date === today);
+    if (before22h && todayIndex > 0) {
+      counts[todayIndex] = counts[todayIndex - 1];
+    }
 
     const t = theme();
 
@@ -131,7 +173,7 @@
         color: t.blue,
         size: 6
       },
-      hovertemplate: '%{customdata}<br><b>%{y:.2f}</b> annonces (moyenne mobile, 3 jours)<extra></extra>',
+      hovertemplate: '%{customdata}<br><b>%{y:.0f}</b> annonces (moyenne mobile, 3 jours)<extra></extra>',
       customdata: rows.map(row => fullDate(row.date))
     };
 
