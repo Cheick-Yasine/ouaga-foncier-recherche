@@ -167,8 +167,6 @@ def refresh_daily_neighborhood_prices(
                     a.type_bien,
                     a.type_bien_normalise,
                     a.quartier_zone,
-                    a.quartier_normalise,
-                    a.quartier_final,
                     a.superficie_m2,
                     a.prix_fcfa,
                     a.texte_nettoye,
