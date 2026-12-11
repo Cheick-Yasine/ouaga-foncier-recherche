@@ -227,20 +227,15 @@ def load_market_candidates(
                     quartier_zone,
                     superficie_m2,
                     prix_fcfa,
-                    statut_document,
-                    contacts_whatsapp,
                     resume_court,
-                    texte_nettoye,
-                    premiere_collecte
+                    texte_nettoye
                 FROM public.annonces a
-                 LEFT JOIN public.admin_announcement_flags f ON f.announcement_id = a.id::text
                 WHERE COALESCE(
                       NULLIF(LOWER(TRIM(type_bien_normalise)), ''),
                       NULLIF(LOWER(TRIM(type_bien)), ''),
                       ''
                   ) IN ('terrain', 'parcelle', 'maison')
                   AND NOT (prix_fcfa IS NULL AND superficie_m2 IS NULL)
-                ORDER BY premiere_collecte DESC NULLS LAST, id
                 """
             ).fetchall()
 
@@ -249,35 +244,46 @@ def load_market_candidates(
         if publication_days is not None
         else None
     )
-    dated_rows = [
-        row for row in rows
-        if (
-            published := publication_time(
-                _optional_text(row.get("date_publication"))
+    candidates: list[SearchCandidate] = []
+    for row in rows:
+        published = publication_time(_optional_text(row.get("date_publication")))
+        if published is None or published > current_time:
+            continue
+        if start is not None and published < start:
+            continue
+
+        raw_type = (
+            _optional_text(row.get("type_bien_normalise"))
+            or _optional_text(row.get("type_bien"))
+        )
+        property_type = raw_type.casefold() if raw_type else None
+        if property_type not in _ALLOWED_PROPERTY_TYPES:
+            continue
+
+        price = _optional_float(row.get("prix_fcfa"))
+        area = _optional_float(row.get("superficie_m2"))
+        if price is None and area is None:
+            continue
+
+        text = (
+            _optional_text(row.get("texte_nettoye"))
+            or _optional_text(row.get("resume_court"))
+            or ""
+        )
+        candidates.append(
+            SearchCandidate(
+                identifier=str(row["id"]),
+                text=text,
+                property_type=property_type,
+                neighborhood=_optional_text(row.get("quartier_zone")),
+                price_fcfa=price,
+                area_m2=area,
+                url=_optional_text(row.get("url")),
+                publication_label=_optional_text(row.get("date_publication")),
             )
-        ) is not None
-        and published <= current_time
-        and (start is None or start <= published)
-    ]
-
-    candidates = [
-        _candidate_from_row(
-            dict(row),
-            now=current_time,
-            preserve_raw_neighborhood=True,
         )
-        for row in dated_rows
-    ]
 
-    return [
-        candidate
-        for candidate in candidates
-        if candidate.property_type in _ALLOWED_PROPERTY_TYPES
-        and not (
-            candidate.price_fcfa is None
-            and candidate.area_m2 is None
-        )
-    ]
+    return candidates
 
 
 def load_recent_candidates(
@@ -447,14 +453,12 @@ def load_neighborhood_candidates(
                     resume_court,
                     texte_nettoye
                 FROM public.annonces a
-                 LEFT JOIN public.admin_announcement_flags f ON f.announcement_id = a.id::text
                 WHERE COALESCE(
                       NULLIF(LOWER(TRIM(type_bien_normalise)), ''),
                       NULLIF(LOWER(TRIM(type_bien)), ''),
                       ''
                   ) IN ('terrain', 'parcelle', 'maison')
                   AND NOT (prix_fcfa IS NULL AND superficie_m2 IS NULL)
-                ORDER BY premiere_collecte ASC NULLS LAST, id
                 """
             ).fetchall()
 
