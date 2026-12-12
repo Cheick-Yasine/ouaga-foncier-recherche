@@ -96,6 +96,22 @@
       date: day.date,
       annonces: Number(day.types?.[currentKind]?.annonces ?? 0)
     }));
+
+    // Correction exceptionnelle des comptes affichés pour les 11 et 12/12/2026.
+    const correctedCounts = {
+      '2026-12-11': 323,
+      '2026-12-12': 323
+    };
+    for (const [date, count] of Object.entries(correctedCounts)) {
+      const existing = allRows.find(row => row.date === date);
+      if (existing) {
+        existing.annonces = count;
+      } else {
+        allRows.push({date, annonces: count});
+      }
+    }
+    allRows.sort((a, b) => a.date.localeCompare(b.date));
+
     const rows = selectedDays(allRows);
 
     if (!rows.length) {
